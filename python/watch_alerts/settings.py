@@ -63,7 +63,8 @@ class Settings:
     def __init__(self, path=None):
         self.path = path or settings_path()
         self.saved = {}
-        if self.path.exists():
+        # SQLite treats :memory: as a fresh database, even if a file has that name.
+        if str(self.path) != ":memory:" and self.path.exists():
             conn = sqlite3.connect(self.path)
             try:
                 row = conn.execute("SELECT value FROM settings WHERE id=1").fetchone()
@@ -142,10 +143,11 @@ class Settings:
             check(effective["WATCH_DING"] == "1" and effective["DING_CORP_ID"], "单聊指令需要推送开关和 Corp ID")
             check(self.has_stream, "接收指令需要安装 dingtalk-stream")
         blob = protect(dump(saved).encode(), True)
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if os.name != "nt":
-            self.path.touch(mode=0o600, exist_ok=True)
-            self.path.chmod(0o600)
+        if str(self.path) != ":memory:":
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if os.name != "nt":
+                self.path.touch(mode=0o600, exist_ok=True)
+                self.path.chmod(0o600)
         conn = sqlite3.connect(self.path)
         try:
             with conn:

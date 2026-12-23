@@ -76,6 +76,17 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(os.environ["WATCH_DAILY_CALLS"], "1500")
         self.assertEqual(os.environ["WATCH_QPS"], "2")
 
+    def test_memory_settings_do_not_access_a_literal_file(self):
+        with patch.object(Path, "exists", return_value=True) as exists, \
+                patch.object(Path, "touch") as touch, patch.object(Path, "chmod") as chmod, \
+                patch("watch_alerts.settings.protect", return_value=b"fixture"):
+            settings = Settings(Path(":memory:"))
+            settings.save({"WATCH_QPS": "2"})
+        exists.assert_not_called()
+        touch.assert_not_called()
+        chmod.assert_not_called()
+        self.assertEqual(settings.saved["WATCH_QPS"], "2")
+
     def test_dashboard(self):
         self.assertFalse(self.console.opened.is_set())
         self.request({"action": "dashboard"}, Authorization="")
