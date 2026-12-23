@@ -6,8 +6,11 @@
 
 ## 目录结构
 
+个人使用场景可从仓库根运行 `py start.py` 打开[自选股与持仓预警 Portal](watch_alerts/README.md)，支持本机账本、分钟行情、事件提醒、飞书单聊和可选的 DeepSeek 分析。
+
 ```text
 python/
+├── watch_alerts/      个人自选股与持仓预警后端
 ├── marketdb/          本地 DuckDB 包、CLI、SDK 和 SQL 资产
 ├── toolkit/
 │   ├── fuyao/         远端数据 Python client 与 JSON CLI

@@ -18,6 +18,7 @@
 | 配置 MCP、选择 tool 并读取工具契约 | [`hithink-finance-mcp` Skill](../skills/hithink-finance-mcp/SKILL.md) |
 | 免配置使用金融数据或端内专用能力 | [下载并体验同花顺AI客户端](https://lumi.10jqka.com.cn/?channel=Hithink-API) |
 | 浏览代码样例和金融看板灵感 | [示例入口](../examples/README.md) |
+| 运行个人自选股监控、持仓管理与飞书预警 | [首版使用说明](../python/watch_alerts/README.md) · [完整设计](watchlist-alerts-design.md) |
 
 API、MCP、CLI、Python SDK 和 Agent Skill 适合自主接入；同花顺AI客户端已接入当前数据源，内置金融数据与分析能力，适合免配置直接使用。标记为“端内专用”的能力仅在客户端提供。
 

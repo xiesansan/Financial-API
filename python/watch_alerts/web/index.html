@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自选观察台 · 个人投资工作台</title>
+<link rel="stylesheet" href="/portal.css">
+<script defer src="/portal.js"></script>
+</head>
+<body>
+<aside>
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#58dbad"/><path d="M9 27V17m7 13V11m7 16V16m7 6V9" stroke="#103c36" stroke-width="3.6" stroke-linecap="round"/></svg>
+    <div>自选观察台<small>个人投资工作台</small></div>
+  </div>
+  <nav aria-label="主要导航">
+    <small>投资跟踪</small>
+    <button data-page="watch" data-icon="chart">自选监控</button>
+    <button data-page="book" data-icon="pie">持仓管理</button>
+    <button data-page="study" data-icon="spark">走势分析</button>
+    <button data-page="alerts" data-icon="bell">预警记录</button>
+    <small>系统</small>
+    <button data-page="config" data-icon="sliders" class="active">服务配置</button>
+  </nav>
+  <div class="sidefooter"><b id="online">正在连接</b><small id="location">仅本机访问</small></div>
+</aside>
+<main>
+  <div class="topbar"><div><span data-icon="grid"></span>工作台 <i>/</i> <b id="crumb">服务配置</b></div>
+    <button class="plain" id="refresh" data-icon="refresh">刷新状态</button>
+  </div>
+  <div class="wrap">
+    <header><div><h1 id="heading">服务配置</h1><p id="lead">管理行情数据、AI 解读与飞书通知。</p></div>
+      <button class="primary" id="save" form="settings" data-icon="check" disabled>保存并应用</button>
+    </header>
+    <div id="error" role="alert" hidden></div>
+    <section id="config" class="layout">
+      <form id="settings" autocomplete="off">
+        <article>
+          <div class="service"><span class="logo red" data-icon="chart"></span><div><h2>同花顺金融数据</h2><p>盘中每分钟更新行情，分时采集公告与快讯</p></div>
+            <label class="toggle"><input type="checkbox" name="WATCH_LIVE" aria-label="启用同花顺行情"><span></span></label></div>
+          <div class="fields">
+            <label>API Key <a href="https://fuyao.aicubes.cn/admin/" target="_blank" rel="noreferrer">获取密钥 ↗</a><input name="HITHINK_FINANCE_API_KEY" type="password" placeholder="输入同花顺 API Key" autocomplete="new-password"></label>
+            <label>每日请求上限<div class="unit"><input type="number" name="WATCH_DAILY_CALLS" min="1" max="10000" required><span>次</span></div></label>
+            <p>同花顺所有请求共享额度。每秒最多 5 次，每日最多 10,000 次，按上海时间零点重置。</p>
+            <label>每秒请求上限<div class="unit"><input type="number" name="WATCH_QPS" min="1" max="5" required><span>次</span></div></label>
+          </div>
+        </article>
+        <article>
+          <div class="service"><span class="logo blue" data-icon="spark"></span><div><h2>DeepSeek</h2><p>使用 deepseek-flash 解读走势与关联消息</p></div>
+            <label class="toggle"><input type="checkbox" name="WATCH_AI" aria-label="启用 DeepSeek"><span></span></label></div>
+          <div class="fields">
+            <label>API Key <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">获取密钥 ↗</a><input name="DEEPSEEK_API_KEY" type="password" placeholder="输入 DeepSeek API Key" autocomplete="new-password"></label>
+            <label>每月模型预算<div class="unit"><input type="number" name="WATCH_MONTHLY_YUAN" step="0.01" min="0" max="999999" required><span>元</span></div></label>
+          </div>
+          <label class="check"><input type="checkbox" name="WATCH_AI_BRIEF">自动解读盘前与盘后简报</label>
+        </article>
+        <article>
+          <div class="service"><span class="logo sky" data-icon="send"></span><div><h2>飞书自建应用</h2><p>向指定用户单聊推送预警、仓位变化与简报</p></div>
+            <label class="toggle"><input type="checkbox" name="WATCH_FEISHU" aria-label="启用飞书推送"><span></span></label></div>
+          <p id="upgrade" hidden>后台仍在运行旧版。请先保存并应用，再填写飞书配置。</p>
+          <fieldset id="feishuFields">
+            <div class="pair">
+              <label>App ID<input name="FEISHU_APP_ID" placeholder="cli_… 或粘贴飞书应用事件页链接"></label>
+              <label>App Secret<input name="FEISHU_APP_SECRET" type="password" autocomplete="new-password" placeholder="应用凭证与基础信息中的密钥"></label>
+            </div>
+            <label>接收人 Open ID<input name="FEISHU_OPEN_ID" placeholder="该应用下的个人标识，ou_ 开头"></label>
+            <label class="check"><input type="checkbox" name="WATCH_FEISHU_STREAM">通过长连接接收飞书单聊指令</label>
+            <p id="feishuSdk" hidden>接收指令需运行 <code>py -m pip install lark-oapi</code> 并重启。仅推送无需安装。</p>
+            <p>开启机器人能力和“以应用的身份发消息”权限，发布应用并确认本人可用。开启飞书时会关闭钉钉。</p>
+            <div class="actions">
+              <button type="button" id="testFeishu" disabled>发送测试消息</button>
+              <a id="feishuApp" href="https://open.feishu.cn/app" target="_blank" rel="noreferrer">飞书开发者后台 ↗</a>
+              <a href="https://open.feishu.cn/document/faq/trouble-shooting/how-to-obtain-openid" target="_blank" rel="noreferrer">获取 Open ID ↗</a>
+            </div>
+          </fieldset>
+        </article>
+        <details id="legacy"><summary>其他接收方式 · 钉钉</summary><article>
+          <div class="service"><span class="logo sky" data-icon="send"></span><div><h2>钉钉机器人</h2><p>开启后会关闭飞书通知</p></div>
+            <label class="toggle"><input type="checkbox" name="WATCH_DING" aria-label="启用钉钉推送"><span></span></label></div>
+          <div class="pair">
+            <label>App Key<input name="DING_APP_KEY" type="password" placeholder="应用标识" autocomplete="new-password"></label>
+            <label>App Secret<input name="DING_APP_SECRET" type="password" placeholder="应用密钥" autocomplete="new-password"></label>
+            <label>Robot Code<input name="DING_ROBOT_CODE" placeholder="机器人编码"></label>
+            <label>User ID<input name="DING_USER_ID" placeholder="接收人的企业用户 ID"></label>
+          </div>
+          <label class="check"><input type="checkbox" name="WATCH_STREAM">接收钉钉单聊指令</label>
+          <p id="sdk" hidden>接收指令需要安装扩展。请运行 <code>py -m pip install dingtalk-stream</code> 后重启。仅推送无需安装。</p>
+          <label id="corp" hidden>Corp ID<input name="DING_CORP_ID" placeholder="企业编号"></label>
+          <a href="https://open-dev.dingtalk.com/" rel="noreferrer" target="_blank">打开钉钉开发者后台 ↗</a>
+        </article></details>
+      </form>
+      <div class="rail">
+        <article class="usage">
+          <svg class="waves" viewBox="0 0 320 230" aria-hidden="true"></svg>
+          <h2>用量概览</h2>
+          <div class="meter"><div>今日行情与资讯请求</div><strong id="calls">—</strong><small id="daily"></small><progress id="p1" value="0" max="1"></progress></div>
+          <div class="meter"><div>本月模型费用估算</div><strong id="cost">—</strong><small id="monthly"></small><progress id="p2" value="0" max="1"></progress></div>
+          <div class="meter" id="cacheStats"></div>
+        </article>
+        <article><h2>运行状态</h2><div id="statuses"></div><p id="updated"></p></article>
+        <article class="note"><h3 data-icon="lock">本机凭据保护</h3><p id="security"></p><p>密钥留空会保留原值。开启服务并保存后，对应平台将收到请求。</p></article>
+      </div>
+    </section>
+    <section id="content" hidden></section>
+  </div>
+</main>
+<dialog id="dialog"><div id="panel"></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
