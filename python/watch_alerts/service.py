@@ -1,9 +1,8 @@
 """Shared commands for local HTTP and the optional single-user messaging bot."""
 import os
-from datetime import datetime
 
-from . import market, network, portfolio as p, scheduler, stock_names
-from .store import SH, now
+from . import network, portfolio as p, stock_names, today
+from .store import now
 from .settings import call_limit
 
 
@@ -24,39 +23,26 @@ def status(db):
 def analysis(db, req):
     s = p.code(req.get("symbol"))
     focus = req.get("focus", "综合")
+    if focus in ("今天", "今日", "当天"):
+        focus = "综合"
     p.check(focus in ("综合", "趋势", "风险", "海外"), "可选重点为综合、趋势、风险、海外")
+    live = os.getenv("WATCH_LIVE") == "1"
+    data, failed = today.refresh(db, s, now()) if live else ({}, [])
     at = now()
-    if os.getenv("WATCH_LIVE") == "1":
-        with db.tx():
-            version = scheduler.history_version(at)
-            need_history = db.get("history:" + s) != version
-        if need_history and scheduler.due(db, "lookup:" + s + version[8:], 15, at):
-            scheduler.history(db, at, [s])
     with db.tx():
-        q = db.get("quote:" + s)
-        events = db.recent(s)
-        bars = db.get("bars:" + s, [])
-        advice = p.review(db, focus=s)["advice"]
-        index = db.get("index:000001.SH")
-        evidence = [s + " · " + focus + " · " + market.trend(db, s)]
-    if q:
-        t = datetime.fromtimestamp(q["batch"], SH)
-        pct = "" if q.get("pct") is None else f"，涨跌幅 {q['pct']}%"
-        evidence.append(f"最近采样 {t:%Y-%m-%d %H:%M} · {p.money(q['price'])} 元{pct}")
-        if (index and index["batch"] // 60 == q["batch"] // 60
-                and index.get("pct") is not None and q.get("pct") is not None):
-            evidence.append(f"同期相对上证指数 {q['pct'] - index['pct']:+.2f} 个百分点")
-    for event in events:
-        evidence.append(f"{event['source']} · 采集 {event['at'][:16]} · {event['title']}")
+        evidence, events, usable = today.evidence(db, s, focus, at, data)
+        advice = p.review(db, at=at, focus=s)["advice"] if s in p.account(db)["positions"] else None
     lines = [f"[{i}] {v}" for i, v in enumerate(evidence, 1)]
-    if not (q or bars or events):
-        lines.append("暂无本地数据，请先关注该股票并检查数据授权及采集状态")
-    elif req.get("ai") is True:
+    if failed:
+        lines.append("本次未能刷新" + "、".join(failed) + "，仅列出已取得的当日数据。")
+    if usable and req.get("ai") is True:
         try:
             lines.append(network.explain(db, evidence))
         except Exception:
             lines.append("模型未启用、预算不足或响应不可用，保留本地分析")
-    lines.extend(["同花顺金融数据 API · 本地缓存", "组合复核：" + advice])
+    if advice:
+        lines.append("持仓复核：" + advice)
+    lines.append("同花顺金融数据 API" + (" · 按分钟缓存行情" if live else " · 仅本地缓存"))
     return {"text": "\n".join(lines), "events": events}
 
 
@@ -147,5 +133,5 @@ def chat(db, msg, mid):
         return (f"监控 {monitored or '暂无'}，今日数据请求 {r['calls_today']}/{r['daily_limit']}，"
                 f"每秒上限 {r['qps']}，本次运行行情与资讯缓存命中 {r['market_cache']['hits']} 次，"
                 f"本月模型费用估算 {r['model_estimate_yuan']:.4f} 元")
-    return ("可用股票名称或完整代码。示例：关注 贵州茅台、分析 宁德时代、解读 比亚迪 风险、"
+    return ("分析和解读默认查看当天，可用股票名称或完整代码。示例：关注 贵州茅台、分析 宁德时代、解读 比亚迪 风险、"
             "持仓、对账、已买 贵州茅台 100 1000 5、已卖 贵州茅台 100 1100 5、确认 编号、状态、费用")

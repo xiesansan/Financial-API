@@ -24,6 +24,7 @@ def demo():
             t = start + timedelta(minutes=i)
             quotes(db, {"timestamp": millis(t), "item": [{"thscode": s, "last_price": price,
                    "volume": 100 + i, "turnover": 1900 + 20 * i}]}, [s], t)
-        ingest(db, "flash21107", [{"id": 1, "title": "示例甲海外客户调整订单计划"}], [s], t)
+        ingest(db, "flash21107", [{"id": 1, "title": "示例甲海外客户调整订单计划",
+                                   "create_time_ms": millis(t)}], [s], t)
     for event in reversed(command(db, {"action": "alerts"})):
         print(f"【{event['kind']}】{event['body']}")

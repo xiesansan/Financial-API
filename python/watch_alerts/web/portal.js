@@ -32,7 +32,7 @@ const titles={
   config:['服务配置','管理行情数据、AI 解读与飞书通知。'],
   watch:['自选监控','自选与持仓合并监控，行情仅在连续竞价期间更新。'],
   book:['持仓管理','记录实际成交与资金变化。仅本机记账，不会下单。'],
-  study:['走势分析','查看最近行情、趋势指标与关联资讯。'],
+  study:['走势分析','查看上海时间当天的行情、日内走势和个股资讯。'],
   alerts:['预警记录','最近 50 条消息，含本机预览与消息平台受理状态。']
 };
 function error(msg=''){
@@ -216,7 +216,7 @@ function render(){
   if(page==='study'){
     el.innerHTML='<form id="query"><article><h2>指定股票</h2><div class="actions">'+input('股票代码','symbol',s.symbols[0]||'','text','required list="symbols" placeholder="600519.SH"')+
       '<datalist id="symbols">'+s.symbols.map(k=>'<option value="'+esc(k)+'">'+esc(w[k]?.name)+'</option>').join('')+'</datalist><label>分析重点<select name="focus"><option>综合</option><option>风险</option><option>趋势</option><option>海外</option></select></label><button class="primary">开始分析</button></div>'+
-      '<label class="check"><input name="ai" type="checkbox" '+(cfg.fields.WATCH_AI?'':'disabled')+'>调用 DeepSeek 补充解读（可能产生费用）</label><p>未关注的股票在开启行情后按需获取日线，不会自动加入自选。</p></article></form><article id="answer" class="report" hidden></article>';
+      '<label class="check"><input name="ai" type="checkbox" '+(cfg.fields.WATCH_AI?'':'disabled')+'>调用 DeepSeek 补充解读（可能产生费用）</label><p>开启取数后按需查询今日快照、新闻和公告，不会自动加入自选。</p></article></form><article id="answer" class="report" hidden></article>';
     $('query').onsubmit=e=>{
       e.preventDefault();
       const f=e.target.elements,answer=$('answer'),btn=e.target.querySelector('button');

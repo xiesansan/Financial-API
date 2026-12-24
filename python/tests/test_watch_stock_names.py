@@ -64,7 +64,7 @@ class StockNameTest(unittest.TestCase):
     def test_fullwidth_and_analysis_without_watch(self):
         self.http.side_effect = [{"code": 0, "data": {"item": rows}} for rows in
                                  ([], [stock("000725.SZ", "京东方Ａ")])]
-        with patch.object(service.scheduler, "history"):
+        with patch.object(service.today, "refresh", return_value=({}, [])):
             reply = self.reply("解读 京东方a 风险")
             self.assertIn("京东方Ａ", reply)
             self.assertIn("000725.SZ · 风险", reply)

@@ -1,6 +1,7 @@
 """Market signals and public news. Called inside store transactions."""
 import hashlib
 import json
+import math
 from datetime import datetime
 
 from .portfolio import account, cents, money, review
@@ -28,14 +29,24 @@ def bars(db, data, at, closed=False):
             db.put("bars:" + group["thscode"], prices[-60:])
 
 
-def trend(db, s):
-    b = db.get("bars:" + s, [])
-    if len(b) < 21:
-        return "不足 21 根完整日线"
-    ret = (b[-1]["close_price"] / b[-21]["close_price"] - 1) * 100
-    ma = sum(x["close_price"] for x in b[-20:]) / 20
-    return (f"截至 {day(b[-1]['date_ms'])}，20 个交易日涨跌 {ret:+.2f}%，"
-            f"MA20 {ma:.2f}，20 日高点 {max(x['high_price'] for x in b[-20:]):.2f}（前复权）")
+def quote_values(row, ts, index=False):
+    """Parse the same fields for monitoring and read-only, on-demand analysis."""
+    def number(key):
+        value = row.get(key)
+        if type(value) in (int, float) and math.isfinite(value):
+            return value
+
+    price, volume, amount = number("last_price"), number("volume"), number("turnover")
+    if any(v is None or v <= 0 for v in (price, volume, amount)):
+        return None
+    try:
+        price = cents(round(price, 2) if index else price, 1)
+    except ValueError:
+        return None
+    return {"batch": ts / 1000, "trade": ts / 1000, "price": price,
+            "volume": volume, "amount": amount, "prev": number("prev_price") or 0,
+            "pct": number("price_change_ratio_pct"), "open": number("open_price"),
+            "high": number("high_price"), "low": number("low_price")}
 
 
 def evaluate(db, s, q, at):
@@ -93,13 +104,10 @@ def quotes(db, data, wanted, at, index=False):
         old = db.get(key, {})
         if ts / 1000 <= old.get("batch", 0):
             continue
-        try:
-            price = cents(round(row["last_price"], 2) if index else row.get("last_price"), 1)
-            vol, amount = row["volume"], row["turnover"]
-            if not vol or vol < 0 or not amount or amount < 0:
-                continue
-        except (ValueError, TypeError, KeyError):
+        quote = quote_values(row, ts, index)
+        if not quote:
             continue
+        price, vol, amount = quote["price"], quote["volume"], quote["amount"]
         same_day = old and day(old["batch"] * 1000) == at.date()
         advanced = not same_day or (vol > old["volume"] and amount > old["amount"])
         if same_day and (vol < old["volume"] or amount < old["amount"]):
@@ -108,9 +116,8 @@ def quotes(db, data, wanted, at, index=False):
         if not advanced and price != old["price"]:
             continue
         covered.add(s)
-        quote = {"batch": ts / 1000, "trade": ts / 1000 if advanced else old["trade"],
-                 "price": price, "volume": vol, "amount": amount, "prev": row.get("prev_price") or 0,
-                 "pct": row.get("price_change_ratio_pct")}
+        if not advanced:
+            quote["trade"] = old["trade"]
         db.put(key, quote)
         if advanced and not index:
             updated.append((s, quote))
@@ -125,6 +132,22 @@ def quotes(db, data, wanted, at, index=False):
                 db.alert("仓位变化", "价格变动，股数未变。" + r["advice"], r["version"])
             db.put("violations", r["violations"])
     return sorted(set(wanted) - covered)
+
+
+def event_data(source, row, at):
+    return {"title": str(row.get("title") or "").strip()[:240],
+            "source": row.get("source") or source,
+            "url": row.get("pc_url") or row.get("jump_url") or row.get("encoded_url"),
+            "published": row.get("publish_time_ms") or row.get("create_time_ms") or row.get("date"),
+            "at": at.isoformat(timespec="seconds")}
+
+
+def published_today(event, at):
+    published = event.get("published")
+    if type(published) in (int, float):
+        midnight = at.replace(hour=0, minute=0, second=0, microsecond=0)
+        return millis(midnight) <= published <= millis(at)
+    return published == at.date().isoformat()
 
 
 def ingest(db, source, items, universe, at):
@@ -143,15 +166,12 @@ def ingest(db, source, items, universe, at):
         else:
             matches = universe
         for s in matches:
-            event = {"title": title[:240], "source": row.get("source") or source,
-                     "url": row.get("pc_url") or row.get("jump_url") or row.get("encoded_url"),
-                     "published": row.get("date") or row.get("publish_time_ms") or row.get("create_time_ms"),
-                     "at": at.isoformat(timespec="seconds")}
+            event = event_data(source, row, at)
             revision = hashlib.sha256(title.encode()).hexdigest()[:16]
             changed = db.conn.execute(
                 "INSERT OR IGNORE INTO events VALUES(?,?,?,?,?)",
                 (s, source, eid + ":" + revision, int(at.timestamp()), json.dumps(event))).rowcount
-            if not changed or not ready[s]:
+            if not changed or not ready[s] or not published_today(event, at):
                 continue
             key = "headline:" + s + revision
             if at.timestamp() - db.get(key, 0) < 86400:

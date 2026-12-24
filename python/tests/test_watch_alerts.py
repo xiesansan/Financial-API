@@ -4,13 +4,13 @@ import json
 import os
 import threading
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import Mock, patch
 
 from watch_alerts import delivery, ding, market, network, scheduler
 from watch_alerts.__main__ import ThreadingHTTPServer, handler
 from watch_alerts.service import command
-from watch_alerts.store import Store, now
+from watch_alerts.store import SH, Store, now
 
 
 class MonitorTest(unittest.TestCase):
@@ -91,10 +91,13 @@ class MonitorTest(unittest.TestCase):
 
     def test_on_demand_is_read_only(self):
         os.environ["WATCH_LIVE"] = "1"
-        with patch.object(scheduler, "history") as history:
+        with patch("watch_alerts.service.now", return_value=datetime(2026, 12, 24, 10, tzinfo=SH)), \
+                patch.object(network, "fetch", return_value={}) as fetch:
             for _ in range(2):
                 self.cmd("analyze", symbol="000001.SZ")
-            history.assert_called_once()
+            paths = {call.args[2] for call in fetch.call_args_list}
+            self.assertIn("a-share/prices/snapshot", paths)
+            self.assertNotIn("a-share/prices/historical-batch", paths)
         self.assertEqual(self.cmd("list")["monitored"], [self.s])
 
     def test_offline_preview_does_not_queue_for_later(self):
@@ -107,10 +110,12 @@ class MonitorTest(unittest.TestCase):
     def test_brief_optional_async_and_public_only(self):
         self.snapshot()
         os.environ["WATCH_AI_BRIEF"] = "1"
+        t = datetime(2026, 12, 24, 8, 45, tzinfo=SH)
         with self.db.tx():
-            self.db.put("calendar:" + self.t.strftime("%Y%m%d"), True)
-            self.db.put("history:" + self.s, self.t.strftime("%Y%m%d"))
-        t = self.t.replace(hour=8, minute=45)
+            self.db.put("calendar:" + t.strftime("%Y%m%d"), True)
+            self.db.put("history:" + self.s, t.strftime("%Y%m%d"))
+            market.ingest(self.db, "notice", [{"seq": 1, "title": "今晨公告", "date": "2026-12-24"}],
+                          [self.s], t)
         with patch.object(network, "explain", return_value="摘要") as model:
             scheduler.prices(self.db, t)
             self.assertEqual(len(self.events("盘前简报")), 1)
@@ -118,6 +123,7 @@ class MonitorTest(unittest.TestCase):
             scheduler.brief_analysis(self.db, t)
             scheduler.brief_analysis(self.db, t)
             model.assert_called_once()
+            self.assertIn("今晨公告", str(model.call_args))
             self.assertNotIn("82000", str(model.call_args))
             self.assertEqual(len(self.events("简报补充")), 1)
 
@@ -146,7 +152,8 @@ class MonitorTest(unittest.TestCase):
     def test_news_seed_filter_and_duplicate(self):
         with self.db.tx():
             for i, title in enumerate(["测试公司原文", "不相关", "测试公司调价", "测试公司调价"]):
-                market.ingest(self.db, "flash21107", [dict(id=i + 1, title=title)], [self.s], self.t)
+                market.ingest(self.db, "flash21107", [dict(id=i + 1, title=title,
+                              create_time_ms=market.millis(self.t))], [self.s], self.t)
         self.assertEqual(len(self.events("消息预警")), 1)
         self.assertIn("待核实", self.events("消息预警")[0]["body"])
 
@@ -171,7 +178,7 @@ class MonitorTest(unittest.TestCase):
             self.assertEqual(fetch.call_count, 22)
             scheduler.prices(db, t.replace(hour=12))
             self.assertEqual(fetch.call_count, 22)
-        self.assertIn("MA20", self.cmd("analyze", symbol=self.s)["text"])
+        self.assertNotIn("MA20", self.cmd("analyze", symbol=self.s)["text"])
         self.assertEqual(len(db.get("bars:" + self.s)), 21)
         self.assertEqual(db.get("index:000001.SH")["price"], 2000)
         self.assertFalse(market.trading(t.replace(hour=14, minute=57)))
@@ -202,9 +209,10 @@ class MonitorTest(unittest.TestCase):
 
     def test_ai_cap_and_privacy(self):
         self.snapshot()
+        self.t = datetime(2026, 12, 24, 10, tzinfo=SH)
         self.tick(0, 19)
         os.environ.update(WATCH_AI="1", DEEPSEEK_API_KEY="dummy", WATCH_MONTHLY_YUAN="0")
-        with patch.object(network, "https") as post:
+        with patch.object(network, "https") as post, patch("watch_alerts.service.now", return_value=self.t):
             self.cmd("analyze", symbol=self.s, ai=True)
             post.assert_not_called()
             os.environ["WATCH_MONTHLY_YUAN"] = "1"

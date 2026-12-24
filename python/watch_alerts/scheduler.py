@@ -3,7 +3,7 @@ import os
 import time
 from datetime import timedelta
 
-from . import market, network
+from . import market, network, today
 from .portfolio import symbols
 from .store import now
 
@@ -46,7 +46,7 @@ def history(db, at, stocks):
                 db.put("history:" + group["thscode"], date)
 
     for i in range(0, len(stocks), 10):
-        # A user lookup may overlap a scheduled batch with different query timestamps.
+        # Concurrent batches may overlap even when query timestamps differ.
         with db.history_lock:
             with db.tx():
                 missing = [s for s in stocks[i:i + 10] if db.get("history:" + s) != date]
@@ -89,21 +89,31 @@ def prices(db, at):
     if missing and due(db, "history:" + ("close" if date.endswith("-close") else "open"), 15, at):
         history(db, at, missing)
     if (at.hour, at.minute) in ((8, 45), (15, 30)) and due(db, "brief", 1, at):
+        # The last continuous-session sample is not necessarily the closing price.
+        data = {}
+        if at.hour == 15:
+            run_job(db, at, "brief_snapshot", "a-share/prices/snapshot",
+                    {"thscodes": ",".join(stocks)}, lambda response: data.update({"行情": response}))
+        as_of = now() if data else at
+        if as_of.date() != at.date():
+            as_of = at
         with db.tx():
-            lines = []
+            lines, public, refs = [], [], []
+            watch = db.get("watch", {})
             for s in stocks:
-                events = db.recent(s, 1)
-                q = db.get("quote:" + s)
-                line = s + " " + market.trend(db, s)
-                if q:
-                    line += f" · 最近采样 {market.money(q['price'])}（{at.fromtimestamp(q['batch'], market.SH):%m-%d %H:%M}）"
+                evidence, events, usable = today.evidence(db, s, "当日", max(at, as_of), data)
+                detail = evidence[1]
                 if events:
-                    line += " · " + events[0]["title"][:55]
-                lines.append(line)
+                    detail += " · " + today.headline(events[0])[:75]
+                name = watch.get(s, {}).get("name")
+                lines.append((f"{name}（{s}）" if name else s) + " · " + detail)
+                if usable and len(public) < 10:
+                    public.append(f"{at:%Y-%m-%d} · {s} · {detail}")
+                    refs.append(s)
             db.alert("盘前简报" if at.hour == 8 else "盘后回顾",
-                     "\n".join(lines) + "\n同花顺金融数据 API")
-            if os.getenv("WATCH_AI_BRIEF") == "1":
-                db.put("brief_job", {"expires": at.timestamp() + 300, "lines": lines[:10]})
+                     f"{at:%Y-%m-%d}（上海时间）\n" + "\n".join(lines) + "\n同花顺金融数据 API")
+            if public and os.getenv("WATCH_AI_BRIEF") == "1":
+                db.put("brief_job", {"expires": at.timestamp() + 300, "lines": public, "refs": refs})
 
 
 def brief_analysis(db, at):
@@ -112,11 +122,11 @@ def brief_analysis(db, at):
         if not job:
             return
         db.put("brief_job", None)
-    if job["expires"] < at.timestamp():
+    if job["expires"] < at.timestamp() or not job.get("refs"):
         return
     explanation = network.explain(db, job["lines"])
     with db.tx():
-        db.alert("简报补充", explanation + "\n证据编号对应本次简报中的股票顺序")
+        db.alert("简报补充", explanation + "\n证据顺序：" + "、".join(job["refs"]))
         db.health("brief_analysis", "ok")
 
 

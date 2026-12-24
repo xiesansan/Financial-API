@@ -90,10 +90,10 @@ class Store:
              self.channel if self.notify else None, self.destination if self.notify else None),
         )
 
-    def recent(self, symbol, limit=6):
+    def events_between(self, symbol, start, end):
         return [json.loads(r[0]) for r in self.conn.execute(
-            "SELECT payload FROM events WHERE symbol=? ORDER BY ts DESC,rowid DESC LIMIT ?",
-            (symbol, limit))]
+            "SELECT payload FROM events WHERE symbol=? AND ts BETWEEN ? AND ? ORDER BY ts DESC,rowid DESC",
+            (symbol, int(start.timestamp()), int(end.timestamp())))]
 
     def health(self, source, status):
         health = self.get("health", {})
