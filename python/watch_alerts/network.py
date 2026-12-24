@@ -109,6 +109,7 @@ def _request(db, path, params, key):
 
 # Aligned with poll slots so a late read never suppresses the next minute's tick.
 CACHE_SECONDS = {
+    "meta/tickers/search": 900,
     "a-share/prices/snapshot": 60,
     "a-share-index/prices/snapshot": 60,
     "news/flash/list": 300,

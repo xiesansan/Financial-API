@@ -2,7 +2,7 @@
 import os
 from datetime import datetime
 
-from . import market, network, portfolio as p, scheduler
+from . import market, network, portfolio as p, scheduler, stock_names
 from .store import SH, now
 from .settings import call_limit
 
@@ -90,41 +90,62 @@ def command(db, req):
         raise ValueError("未知操作")
 
 
-def chat(db, msg, mid):
-    args = msg.strip().split()
-    p.check(args, "请输入指令")
-    verb, *args = args
-    if verb in ("分析", "解读") and len(args) in (1, 2):
-        return analysis(db, {"symbol": args[0], "ai": verb == "解读",
-                             "focus": args[1] if len(args) == 2 else "综合"})["text"]
-    if verb == "关注" and 1 <= len(args) <= 2:
-        req = {"action": "watch", "symbol": args[0]}
+def stock_chat(db, verb, args, mid):
+    trade = verb in ("已买", "已卖")
+    if len(args) not in ((3, 4) if trade else (1, 2)):
+        return f"用法：{verb} 贵州茅台" + (" 100 1000 5" if trade else "")
+    try:
+        symbol, name = stock_names.resolve(db, args[0], trade=trade)
+    except stock_names.StockLookupError as exc:
+        return str(exc)
+    display = stock_names.label(symbol, name)
+    if verb in ("分析", "解读"):
+        result = analysis(db, {"symbol": symbol, "ai": verb == "解读",
+                               "focus": args[1] if len(args) == 2 else "综合"})
+        return (name + "\n" if name else "") + result["text"]
+    if verb == "关注":
+        req = {"symbol": symbol}
         if len(args) == 2:
             req["risk"] = args[1]
-        command(db, req)
-        return "已更新关注 " + args[0]
+        with db.tx():
+            # Repeating a follow by short name should preserve custom watch labels.
+            if name and not db.get("watch", {}).get(symbol, {}).get("name"):
+                req["name"] = name
+            p.set_watch(db, req)
+        return "已更新关注 " + display
+    result = command(db, {"action": "preview", "kind": "buy" if verb == "已买" else "sell",
+                          "symbol": symbol, "name": name, "shares": int(args[1]), "price": args[2],
+                          "fee": args[3] if len(args) == 4 else 0, "ref": mid})
+    return (f"仅记账，不下单。{verb} {display} {' '.join(args[1:])[:120]}\n{result['after']['advice']}\n"
+            f"核实后 5 分钟内回复 确认 {result['token']}")
+
+
+def chat(db, msg, mid):
+    msg = msg.strip()
+    p.check(msg, "请输入指令")
+    if msg[:2] in ("关注", "分析", "解读", "已买", "已卖"):
+        return stock_chat(db, msg[:2], msg[2:].split(), mid)
+    verb, *args = msg.split()
     if verb == "持仓":
         r = command(db, {"action": "portfolio"})
+        names = stock_names.known_names(db)
         return "\n".join([f"账本 v{r['version']}"] + [
-            f"{s} · {v.get('weight_pct', '未估值')}%" for s, v in r["positions"].items()
+            f"{stock_names.label(s, names.get(s))} · {v.get('weight_pct', '未估值')}%"
+            for s, v in r["positions"].items()
         ] + [r["advice"]])
     if verb == "对账" and not args:
         result = command(db, {"action": "preview", "kind": "reconcile", "verified": True, "ref": mid})
         return ("请先在本机核对账本股数和可用资金与券商一致。若一致，5 分钟内回复 确认 "
                 + result["token"])
-    if verb in ("已买", "已卖") and len(args) in (3, 4):
-        result = command(db, {"action": "preview", "kind": "buy" if verb == "已买" else "sell",
-                              "symbol": args[0], "shares": int(args[1]), "price": args[2],
-                              "fee": args[3] if len(args) == 4 else 0, "ref": mid})
-        return (f"仅记账，不下单。{msg[:120]}\n{result['after']['advice']}\n"
-                f"核实后 5 分钟内回复 确认 {result['token']}")
     if verb == "确认" and len(args) == 1:
         r = command(db, {"action": "confirm", "token": args[0]})
         return "记账成功，版本 " + str(r["version"])
     if verb in ("状态", "费用"):
         r = command(db, {"action": "status"})
-        return (f"监控 {', '.join(r['symbols'])}，今日数据请求 {r['calls_today']}/{r['daily_limit']}，"
+        names = stock_names.known_names(db)
+        monitored = "、".join(stock_names.label(s, names.get(s)) for s in r["symbols"])
+        return (f"监控 {monitored or '暂无'}，今日数据请求 {r['calls_today']}/{r['daily_limit']}，"
                 f"每秒上限 {r['qps']}，本次运行行情与资讯缓存命中 {r['market_cache']['hits']} 次，"
                 f"本月模型费用估算 {r['model_estimate_yuan']:.4f} 元")
-    return ("指令示例：关注 600519.SH、分析 600519.SH、解读 600519.SH 风险、"
-            "持仓、对账、已买 600519.SH 100 1000 5、确认 编号、状态、费用")
+    return ("可用股票名称或完整代码。示例：关注 贵州茅台、分析 宁德时代、解读 比亚迪 风险、"
+            "持仓、对账、已买 贵州茅台 100 1000 5、已卖 贵州茅台 100 1100 5、确认 编号、状态、费用")

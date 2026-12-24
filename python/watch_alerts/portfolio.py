@@ -131,6 +131,10 @@ def apply_entry(before, req):
             check(kind in ("buy", "sell"), "不支持的流水类型")
             s = code(req.get("symbol"))
             p = a["positions"].setdefault(s, {"shares": 0, "basis": 0})
+            if req.get("name"):
+                name = req["name"]
+                check(isinstance(name, str) and 0 < len(name.strip()) <= 40, "股票名称格式错误")
+                p["name"] = name.strip()
             qty = quantity(req.get("shares"))
             total = cents(req.get("price"), 1) * qty
             fee = cents(req.get("fee", 0))
