@@ -1,0 +1,15 @@
+[Unit]
+Description=Sample the Shanghai continuous session and review settled observations
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 09:30..59:12 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 10:*:12 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 11:00..29:12 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 13:*:12 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 14:00..56:12 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 16,17,21:05:10 Asia/Shanghai
+AccuracySec=2s
+Unit=watch-pulse.service
+
+[Install]
+WantedBy=timers.target

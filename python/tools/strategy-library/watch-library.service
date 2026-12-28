@@ -1,0 +1,15 @@
+[Unit]
+Description=Watchlist research intake and daily simulated strategy review
+After=network-online.target watch-alerts.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/watch-alerts
+Environment=PYTHONPATH=%h/.local/share/watch-alerts/current/python
+Environment=XDG_CONFIG_HOME=%h/.config
+Environment=PYTHONUTF8=1
+ExecStart=/usr/bin/python3 -B -m watch_alerts.library
+UMask=0077
+NoNewPrivileges=yes
+Nice=10
+TimeoutStartSec=12min

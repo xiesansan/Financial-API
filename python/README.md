@@ -6,8 +6,15 @@
 
 ## 目录结构
 
+个人使用场景可从仓库根运行 `py start.py` 打开[自选股与持仓预警 Portal](watch_alerts/README.md)，支持本机账本、分钟行情、事件提醒、飞书单聊和可选的 DeepSeek 分析。
+
+已验证的 Linux 富易客户端可选用[券商只读同步](watch_alerts/README.md#nas-券商持仓同步)。会话检查和导出适配器位于 `tools/fuyi/`。定时任务、行情和风险评估位于 `watch_alerts/broker.py`。
+
+`watch_alerts/research.py` 在本机生成[持仓投研报告](watch_alerts/README.md#持仓投研)，共用现有行情缓存和请求限额。无需配置模型密钥。
+
 ```text
 python/
+├── watch_alerts/      个人自选股与持仓预警后端
 ├── marketdb/          本地 DuckDB 包、CLI、SDK 和 SQL 资产
 ├── toolkit/
 │   ├── fuyao/         远端数据 Python client 与 JSON CLI

@@ -1,4 +1,6 @@
 # ---- Project-specific (not committed) ----
+# Local Codex junction points to the tracked skills/hithink-finance source.
+/.agents/skills/hithink-finance/
 refer-to/
 feature/
 sdd-docs/*
